@@ -17,7 +17,7 @@ app.use(
   cors({
     origin: '*',
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Authorization", "Content-Type", "Accept", "ngrok-skip-browser-warning"],
+    allowedHeaders: ["Authorization", "Content-Type", "Accept", "Last-Event-ID", "ngrok-skip-browser-warning"],
   }),
 );
 app.use(express.json());
