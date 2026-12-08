@@ -20,6 +20,9 @@ export const ACTIVITY_ACTIONS = {
   changeRequestReject: 'user.change_request.reject',
   passwordChange: 'user.password.change',
   profileUpdate: 'user.profile.update',
+  pushDisable: 'user.push.disable',
+  pushEnable: 'user.push.enable',
+  pushTest: 'user.push.test',
   statusChange: 'user.status.change',
 } as const;
 

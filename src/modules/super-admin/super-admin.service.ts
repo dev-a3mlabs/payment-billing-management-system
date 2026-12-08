@@ -9,6 +9,8 @@ import { ApiError } from '../../utils/ApiError.js';
 import { accessService } from '../access/access.service.js';
 import { activityLogService } from '../activity-log/activity-log.service.js';
 import { mfaService } from '../mfa/mfa.service.js';
+import { pushMessages } from '../push/push-messages.js';
+import { pushService } from '../push/push.service.js';
 import { userRepository } from '../user/user.repository.js';
 import { changedFields, userService, type AccountChange } from '../user/user.service.js';
 import { sessionService } from '../session/session.service.js';
@@ -185,7 +187,7 @@ export const superAdminService = {
 
   // Keeps this device logged in and logs out the others.
   updateAccount: async (input: UpdateAccountInput, superAdmin: AuthUser, client: ClientInfo) => {
-    await withTransaction(async (tx) => {
+    const fields = await withTransaction(async (tx) => {
       const account = await userRepository.findAccount(superAdmin.id, tx);
 
       const change: AccountChange = {};
@@ -218,6 +220,10 @@ export const superAdminService = {
         client,
         tx,
       );
+
+      return changedFields(change);
     });
+
+    pushService.notify(superAdmin.id, pushMessages.accountChanged(fields, new Date()));
   },
 };

@@ -6,6 +6,8 @@ import { ActivityStatus, type Role } from '../../generated/prisma/enums.js';
 import type { ClientInfo } from '../../utils/request.js';
 import { accessService } from '../access/access.service.js';
 import { activityLogService } from '../activity-log/activity-log.service.js';
+import { pushMessages } from '../push/push-messages.js';
+import { pushService } from '../push/push.service.js';
 import { userSecurityRepository } from './user-security.repository.js';
 
 // Wrong passwords older than this no longer count towards the lock.
@@ -50,6 +52,7 @@ export const userSecurityService = {
         },
         client,
       );
+      pushService.notify(user.id, pushMessages.accountLocked(attempts, new Date()));
     }
 
     return { locked: lock, remainingAttempts: maxAttempts - attempts };

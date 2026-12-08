@@ -10,6 +10,8 @@ import type { ClientInfo } from '../../utils/request.js';
 import { activityLogService } from '../activity-log/activity-log.service.js';
 import { scopeFor, scopeWhere } from '../login-report/report-scope.js';
 import { notificationService } from '../notification/notification.service.js';
+import { pushMessages } from '../push/push-messages.js';
+import { pushService } from '../push/push.service.js';
 import { userRepository } from '../user/user.repository.js';
 import { userService, type AccountChange } from '../user/user.service.js';
 import { changeRequestRepository } from './change-request.repository.js';
@@ -254,6 +256,7 @@ export const changeRequestService = {
     });
 
     notificationService.publish(notifications);
+    pushService.notify(request.userId, pushMessages.accountChanged([request.field], new Date()));
   },
 
   reject: async (uuid: string, reason: string, reviewer: AuthUser, client: ClientInfo) => {

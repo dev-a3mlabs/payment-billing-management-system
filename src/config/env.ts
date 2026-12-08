@@ -18,6 +18,13 @@ const envSchema = z.object({
   FINGERPRINT_REGION: z.enum(['global', 'eu', 'ap']).default('global'),
   CLOUDFLARE_SECRET_API_KEY: z.string().min(1, 'CLOUDFLARE_SECRET_API_KEY is required'),
   MFA_ENCRYPTION_KEY: z.string().regex(/^[0-9a-f]{64}$/i, 'MFA_ENCRYPTION_KEY must be 64 hex characters'),
+  // Where the backend publishes (on Railway, the private network address).
+  NTFY_BASE_URL: z.url('NTFY_BASE_URL must be a valid URL'),
+  // Where phones subscribe; shown to the user, so no trailing slash.
+  NTFY_PUBLIC_URL: z.url('NTFY_PUBLIC_URL must be a valid URL').transform((url) => url.replace(/\/+$/, '')),
+  NTFY_ACCESS_TOKEN: z.string().min(1, 'NTFY_ACCESS_TOKEN is required'),
+  // The frontend page a push opens when tapped.
+  APP_URL: z.url('APP_URL must be a valid URL'),
 });
 
 const parsed = envSchema.safeParse(process.env);

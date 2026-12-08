@@ -10,6 +10,8 @@ import type { ClientInfo } from '../../utils/request.js';
 import { activityLogService } from '../activity-log/activity-log.service.js';
 import type { LoginPlace } from '../auth/login-event.js';
 import { scopeWhere, type ReportScope } from '../login-report/report-scope.js';
+import { pushMessages } from '../push/push-messages.js';
+import { pushService } from '../push/push.service.js';
 import { securityAlertRepository } from './security-alert.repository.js';
 
 const PAGE_SIZE = 20;
@@ -37,7 +39,7 @@ const distanceKm = (a: Point, b: Point) => {
 
 type Place = { city: string | null; countryCode: string | null };
 
-type LoginSignals = {
+export type LoginSignals = {
   isNewDevice: boolean;
   isNewLocation: boolean;
   isImpossibleTravel: boolean;
@@ -105,6 +107,7 @@ export const securityAlertService = {
         metadata: { failures, windowMinutes: SPIKE_WINDOW_MINUTES },
       },
     ]);
+    pushService.notify(userId, pushMessages.failedLoginSpike(failures, SPIKE_WINDOW_MINUTES));
   },
 
   list: async (

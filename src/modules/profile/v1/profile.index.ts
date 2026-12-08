@@ -6,6 +6,7 @@ import { loginReportController } from '../../login-report/v1/login-report.contro
 import { loginHistoryQuerySchema } from '../../login-report/v1/login-report.schema.js';
 import { securityAlertController } from '../../security-alert/v1/security-alert.controller.js';
 import { ownSecurityAlertQuerySchema } from '../../security-alert/v1/security-alert.schema.js';
+import { pushController } from '../../push/v1/push.controller.js';
 import { profileController } from './profile.controller.js';
 import { disableMfaSchema, enableMfaSchema, sessionUuidParamsSchema, updateProfileSchema } from './profile.schema.js';
 
@@ -37,6 +38,10 @@ export const profileRoutesFor = (portal: Portal) => {
   router.post('/mfa/setup', authenticate(portal), profileController.setupMfa);
   router.post('/mfa/enable', authenticate(portal), validate({ body: enableMfaSchema }), profileController.enableMfa);
   router.post('/mfa/disable', authenticate(portal), validate({ body: disableMfaSchema }), profileController.disableMfa);
+  router.get('/push', authenticate(portal), pushController.status);
+  router.post('/push', authenticate(portal), pushController.enable);
+  router.post('/push/test', authenticate(portal), pushController.test);
+  router.delete('/push', authenticate(portal), pushController.disable);
 
   return router;
 };

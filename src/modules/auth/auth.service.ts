@@ -15,6 +15,8 @@ import { generateRefreshToken, hashToken, signAccessToken } from '../../utils/to
 import { activityLogService } from '../activity-log/activity-log.service.js';
 import { mfaRepository } from '../mfa/mfa.repository.js';
 import { mfaService } from '../mfa/mfa.service.js';
+import { pushMessages } from '../push/push-messages.js';
+import { pushService } from '../push/push.service.js';
 import { securityAlertService } from '../security-alert/security-alert.service.js';
 import { userService } from '../user/user.service.js';
 import { userSecurityService } from '../user-security/user-security.service.js';
@@ -123,7 +125,7 @@ const lookupEvent = (eventId: string): Promise<FingerprintLookup> =>
     },
   );
 
-// Saves a failed attempt with its device and location, and raises an alert when failures pile up.
+// Saves a failed attempt with its device and location, tells the user, and raises an alert when failures pile up.
 const recordFailedLogin = async (user: LoginUser, portal: Portal, lookup: FingerprintLookup, client: ClientInfo, blockReason: string) => {
   const event = await guardEventReuse(() =>
     authRepository.createLoginEvent({
@@ -132,6 +134,15 @@ const recordFailedLogin = async (user: LoginUser, portal: Portal, lookup: Finger
       status: LoginStatus.failed,
       blockReason,
       ...toLoginEventData(lookup.event, client),
+    }),
+  );
+  pushService.notify(
+    user.id,
+    pushMessages.failedLogin({
+      device: client.device,
+      place: toLoginPlace(lookup.event),
+      at: event.createdAt,
+      wrongCode: blockReason === LOGIN_BLOCK_REASONS.wrongMfaCode,
     }),
   );
   await securityAlertService.checkFailedLoginSpike(user.id, event.id);
@@ -160,7 +171,7 @@ const startSession = async (
   const visitorId = lookup.event?.identification.visitor_id;
 
   // All login writes succeed or fail together, so a rejected login never burns the temp password.
-  const session = await guardEventReuse(() =>
+  const login = await guardEventReuse(() =>
     withTransaction(async (tx) => {
       // Returns before any write, so a blocked login changes nothing.
       if (visitorId && !(await isDeviceAllowed(user, visitorId, tx))) return null;
@@ -207,11 +218,11 @@ const startSession = async (
       );
       await securityAlertService.raiseLoginAlerts(user.id, event.id, { travel, ...flags }, tx);
 
-      return created;
+      return { session: created, signals: { travel, ...flags } };
     }),
   );
 
-  if (!session) {
+  if (!login) {
     await recordBlockedLogin(user, portal, lookup, client, LOGIN_BLOCK_REASONS.deviceLimit);
     throw ApiError.forbidden(
       'You are logged in on the maximum number of devices. Please log out from another device and try again.',
@@ -219,11 +230,21 @@ const startSession = async (
     );
   }
 
+  pushService.notify(
+    user.id,
+    pushMessages.login({
+      device: client.device,
+      place: toLoginPlace(lookup.event),
+      signals: login.signals,
+      at: login.session.createdAt,
+    }),
+  );
+
   return {
     mfaRequired: false as const,
     mustChangePassword: user.mustChangePassword,
     mfaSetupRequired: !(await mfaService.isEnabled(user.id)) && (await mfaService.isRequired(user)),
-    ...(await issueTokens(user, session)),
+    ...(await issueTokens(user, login.session)),
     user: {
       uuid: user.uuid,
       username: user.username,

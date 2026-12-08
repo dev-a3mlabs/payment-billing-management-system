@@ -65,9 +65,10 @@ model User {
   accessGrants      AccessGrant[]     @relation("AccessGrantUser")
   accessGrantsGiven AccessGrant[]     @relation("AccessGrantGrantedBy")
 
-  changeRequests        ChangeRequest[] @relation("ChangeRequestUser")
-  changeRequestsDecided ChangeRequest[] @relation("ChangeRequestDecidedBy")
+  changeRequests        ChangeRequest[]   @relation("ChangeRequestUser")
+  changeRequestsDecided ChangeRequest[]   @relation("ChangeRequestDecidedBy")
   notifications         Notification[]
+  pushSubscription      PushSubscription?
 
   tempPasswordUsedAt DateTime? @map("temp_password_used_at")
   passwordChangedAt  DateTime? @map("password_changed_at")
@@ -408,4 +409,16 @@ model Notification {
   @@index([userId, readAt])
   @@index([userId, id])
   @@map("notifications")
+}
+
+// Phone notifications through ntfy; enabled while a row exists. The topic is a secret, stored encrypted.
+model PushSubscription {
+  id             Int       @id @default(autoincrement())
+  userId         Int       @unique @map("user_id")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topicEncrypted String    @map("topic_encrypted") @db.VarChar(255)
+  lastTestAt     DateTime? @map("last_test_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@map("push_subscriptions")
 }
