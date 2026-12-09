@@ -25,6 +25,13 @@ const envSchema = z.object({
   NTFY_ACCESS_TOKEN: z.string().min(1, 'NTFY_ACCESS_TOKEN is required'),
   // The frontend page a push opens when tapped.
   APP_URL: z.url('APP_URL must be a valid URL'),
+  TELEGRAM_BOT_TOKEN: z.string().min(1, 'TELEGRAM_BOT_TOKEN is required'),
+  // The bot's @username without the @, e.g. paybilling_alerts_bot.
+  TELEGRAM_BOT_USERNAME: z.string().regex(/^\w{5,32}$/, 'TELEGRAM_BOT_USERNAME must be the bot username without @'),
+  // Telegram sends it back in a header on every webhook call; letters, digits, _ and - only.
+  TELEGRAM_WEBHOOK_SECRET: z
+    .string()
+    .regex(/^[\w-]{32,256}$/, 'TELEGRAM_WEBHOOK_SECRET must be 32-256 letters, digits, _ or -'),
 });
 
 const parsed = envSchema.safeParse(process.env);

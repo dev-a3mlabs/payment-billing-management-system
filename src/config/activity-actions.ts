@@ -23,6 +23,9 @@ export const ACTIVITY_ACTIONS = {
   pushDisable: 'user.push.disable',
   pushEnable: 'user.push.enable',
   pushTest: 'user.push.test',
+  telegramDisable: 'user.telegram.disable',
+  telegramEnable: 'user.telegram.enable',
+  telegramTest: 'user.telegram.test',
   statusChange: 'user.status.change',
 } as const;
 

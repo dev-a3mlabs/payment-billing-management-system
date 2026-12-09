@@ -7,6 +7,7 @@ import { loginHistoryQuerySchema } from '../../login-report/v1/login-report.sche
 import { securityAlertController } from '../../security-alert/v1/security-alert.controller.js';
 import { ownSecurityAlertQuerySchema } from '../../security-alert/v1/security-alert.schema.js';
 import { pushController } from '../../push/v1/push.controller.js';
+import { telegramController } from '../../telegram/v1/telegram.controller.js';
 import { profileController } from './profile.controller.js';
 import { disableMfaSchema, enableMfaSchema, sessionUuidParamsSchema, updateProfileSchema } from './profile.schema.js';
 
@@ -42,6 +43,10 @@ export const profileRoutesFor = (portal: Portal) => {
   router.post('/push', authenticate(portal), pushController.enable);
   router.post('/push/test', authenticate(portal), pushController.test);
   router.delete('/push', authenticate(portal), pushController.disable);
+  router.get('/telegram', authenticate(portal), telegramController.status);
+  router.post('/telegram', authenticate(portal), telegramController.connect);
+  router.post('/telegram/test', authenticate(portal), telegramController.test);
+  router.delete('/telegram', authenticate(portal), telegramController.disable);
 
   return router;
 };

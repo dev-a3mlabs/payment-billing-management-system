@@ -12,6 +12,7 @@ import { decrypt, encrypt } from '../../utils/encryption.js';
 import { logger } from '../../utils/logger.js';
 import type { ClientInfo } from '../../utils/request.js';
 import { activityLogService } from '../activity-log/activity-log.service.js';
+import { telegramService } from '../telegram/telegram.service.js';
 import { pushRepository } from './push.repository.js';
 import { pushMessages } from './push-messages.js';
 
@@ -42,10 +43,12 @@ const sendToUser = async (userId: number, message: NtfyMessage) => {
 };
 
 export const pushService = {
+  // Sends to ntfy and Telegram, whichever the user turned on.
   // Runs in the background: a push never fails or slows down the action that caused it.
   // Call it only after the transaction that saved the event has committed.
   notify: (userId: number, message: NtfyMessage) => {
     sendToUser(userId, message).catch((err) => logger.warn('Push notification failed:', err));
+    telegramService.send(userId, message).catch((err) => logger.warn('Telegram notification failed:', err));
   },
 
   status: async (userId: number) => {

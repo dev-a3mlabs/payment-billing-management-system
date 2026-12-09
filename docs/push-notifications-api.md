@@ -45,6 +45,7 @@ Not you? Open the panel and log out this device.
 - Times are always **IST**. IP addresses are **never** included.
 - Tapping a push opens the panel (`APP_URL`). The user logs in as usual.
 - Pushes are extra. The in-app bell and live notifications work the same as before.
+- The same alerts can also go to Telegram, which is set up separately: see `docs/telegram-notifications-api.md`.
 
 ---
 

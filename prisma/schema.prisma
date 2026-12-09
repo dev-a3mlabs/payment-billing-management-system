@@ -69,6 +69,7 @@ model User {
   changeRequestsDecided ChangeRequest[]   @relation("ChangeRequestDecidedBy")
   notifications         Notification[]
   pushSubscription      PushSubscription?
+  telegramLink          TelegramLink?
 
   tempPasswordUsedAt DateTime? @map("temp_password_used_at")
   passwordChangedAt  DateTime? @map("password_changed_at")
@@ -421,4 +422,18 @@ model PushSubscription {
   createdAt      DateTime  @default(now()) @map("created_at")
 
   @@map("push_subscriptions")
+}
+
+model TelegramLink {
+  id              Int       @id @default(autoincrement())
+  userId          Int       @unique @map("user_id")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chatIdEncrypted String?   @map("chat_id_encrypted") @db.VarChar(255)
+  codeHash        String?   @unique @map("code_hash") @db.Char(64)
+  codeExpiresAt   DateTime? @map("code_expires_at")
+  linkedAt        DateTime? @map("linked_at")
+  lastTestAt      DateTime? @map("last_test_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@map("telegram_links")
 }
