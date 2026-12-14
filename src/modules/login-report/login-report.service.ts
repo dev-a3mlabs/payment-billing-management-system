@@ -27,8 +27,8 @@ const dateRange = ({ from, to }: ReportFilters) => {
 const buildWhere = (scope: ReportScope, filters: ReportFilters): Prisma.LoginEventWhereInput => {
   const { from, to } = dateRange(filters);
   const conditions: Prisma.LoginEventWhereInput[] = [
-    // Unknown usernames belong to no admin, so only the super admin sees them, and only without a user filter.
-    scope.kind === 'managed' && !filters.userUuid && !filters.role
+    // Unknown usernames belong to no admin, so only the main super admin sees them, and only without a user filter.
+    scope.kind === 'all' && !filters.userUuid && !filters.role
       ? { OR: [{ userId: null }, scopeWhere(scope)] }
       : scopeWhere(scope),
     { createdAt: { gte: from, lte: to } },

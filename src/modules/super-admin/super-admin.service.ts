@@ -8,6 +8,7 @@ import type { AuthUser } from '../../middlewares/auth.middleware.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { accessService } from '../access/access.service.js';
 import { activityLogService } from '../activity-log/activity-log.service.js';
+import { scopeFor, scopeUserWhere } from '../login-report/report-scope.js';
 import { mfaService } from '../mfa/mfa.service.js';
 import { pushMessages } from '../push/push-messages.js';
 import { pushService } from '../push/push.service.js';
@@ -19,6 +20,7 @@ import { superAdminRepository } from './super-admin.repository.js';
 import type { ClientInfo } from '../../utils/request.js';
 import type {
   ChangeUserStatusInput,
+  CreateSuperAdminInput,
   CreateUserInput,
   UpdateAccountInput,
   UpdateUserGrantsInput,
@@ -40,18 +42,19 @@ const buildUsernameCandidates = (username: string) => {
   return [...new Set(candidates)].filter((candidate) => candidate !== username);
 };
 
-const MANAGED_ROLES: Role[] = [Role.admin, Role.agent];
+// The main super admin manages everyone else; a super admin manages their own admins and those admins' agents.
+const managedWhere = (superAdmin: AuthUser) => scopeUserWhere(scopeFor(superAdmin));
 
-const findManagedUser = async (uuid: string) => {
-  const user = await userRepository.findByUuid(uuid);
-  if (!user || !MANAGED_ROLES.includes(user.role) || user.status === UserStatus.deleted) {
+const findManagedUser = async (uuid: string, superAdmin: AuthUser) => {
+  const user = await userRepository.findManaged(uuid, managedWhere(superAdmin));
+  if (!user) {
     throw ApiError.notFound('User not found');
   }
   return user;
 };
 
-const findManagedAdmin = async (uuid: string) => {
-  const user = await findManagedUser(uuid);
+const findManagedAdmin = async (uuid: string, superAdmin: AuthUser) => {
+  const user = await findManagedUser(uuid, superAdmin);
   if (user.role !== Role.admin) {
     throw ApiError.notFound('User not found');
   }
@@ -71,10 +74,11 @@ export const superAdminService = {
     return { username, available: false, suggestions };
   },
 
+  // An admin belongs to the super admin who creates it; an agent to the chosen admin.
   createUser: async (input: CreateUserInput, creator: AuthUser) => {
-    let parentId: number | undefined;
+    let parentId = creator.id;
     if (input.role === Role.agent) {
-      const admin = await userRepository.findByUuid(input.adminUuid);
+      const admin = await userRepository.findManaged(input.adminUuid, managedWhere(creator));
       if (!admin || admin.role !== Role.admin || admin.status !== UserStatus.active) {
         throw ApiError.badRequest('Admin not found or not active', ERROR_CODES.INVALID_ADMIN);
       }
@@ -90,19 +94,35 @@ export const superAdminService = {
     });
   },
 
+  // Main super admin only. A new super admin is never the main one.
+  createSuperAdmin: (input: CreateSuperAdminInput, main: AuthUser) =>
+    userService.create({
+      username: input.username,
+      password: input.password,
+      role: Role.super_admin,
+      createdById: main.id,
+    }),
 
-  listAdmins: async (requester: AuthUser) => {
-    return sessionService.withActiveDevices(await userRepository.findAllByRole(Role.admin));
+  // Main super admin only.
+  listSuperAdmins: async () => {
+    const superAdmins = await userRepository.findAllByRole(Role.super_admin, { isMain: false });
+    const counts = await userRepository.countChildrenByParent(superAdmins.map((superAdmin) => superAdmin.id));
+    const adminCounts = new Map(counts.map((row) => [row.parentId, row._count._all]));
+
+    return sessionService.withActiveDevices(
+      superAdmins.map((superAdmin) => ({ ...superAdmin, adminCount: adminCounts.get(superAdmin.id) ?? 0 })),
+    );
   },
 
+  listAdmins: async (requester: AuthUser) =>
+    sessionService.withActiveDevices(await userRepository.findAllByRole(Role.admin, managedWhere(requester))),
 
-  listAgents: async (requester: AuthUser) => {
-    return sessionService.withActiveDevices(await userRepository.findAllByRole(Role.agent));
-  },
+  listAgents: async (requester: AuthUser) =>
+    sessionService.withActiveDevices(await userRepository.findAllByRole(Role.agent, managedWhere(requester))),
 
-  listAdminAgents: async (adminUuid: string, page: number) => {
-    const admin = await userRepository.findByUuid(adminUuid);
-    if (!admin || admin.role !== Role.admin || admin.status === UserStatus.deleted) {
+  listAdminAgents: async (adminUuid: string, page: number, requester: AuthUser) => {
+    const admin = await userRepository.findManaged(adminUuid, managedWhere(requester));
+    if (!admin || admin.role !== Role.admin) {
       throw ApiError.notFound('Admin not found');
     }
 
@@ -124,7 +144,8 @@ export const superAdminService = {
 
   listPermissions: () => accessService.listDefinitions(),
 
-  getUserPermissions: async (uuid: string) => accessService.getUserValues(await findManagedUser(uuid)),
+  getUserPermissions: async (uuid: string, superAdmin: AuthUser) =>
+    accessService.getUserValues(await findManagedUser(uuid, superAdmin)),
 
   updateUserPermissions: async (
     uuid: string,
@@ -132,42 +153,44 @@ export const superAdminService = {
     superAdmin: AuthUser,
     client: ClientInfo,
   ) => {
-    const user = await findManagedUser(uuid);
+    const user = await findManagedUser(uuid, superAdmin);
     await accessService.setUserValues(user, values, superAdmin, client);
     return accessService.getUserValues(user);
   },
 
-  resetUserPermission: async (uuid: string, key: string) => {
-    const user = await findManagedUser(uuid);
+  resetUserPermission: async (uuid: string, key: string, superAdmin: AuthUser) => {
+    const user = await findManagedUser(uuid, superAdmin);
     await accessService.resetUserValue(user, key, Role.super_admin);
     return accessService.getUserValues(user);
   },
 
   unlockUserPermission: async (uuid: string, key: string, superAdmin: AuthUser, client: ClientInfo) => {
-    const user = await findManagedUser(uuid);
+    const user = await findManagedUser(uuid, superAdmin);
     await accessService.unlockUserValue(user, key, superAdmin.id, client);
     return accessService.getUserValues(user);
   },
 
-  getUserGrants: async (uuid: string) => accessService.getGrants(await findManagedAdmin(uuid)),
+  getUserGrants: async (uuid: string, superAdmin: AuthUser) =>
+    accessService.getGrants(await findManagedAdmin(uuid, superAdmin)),
 
   updateUserGrants: async (uuid: string, { keys }: UpdateUserGrantsInput, superAdmin: AuthUser, client: ClientInfo) => {
-    const admin = await findManagedAdmin(uuid);
+    const admin = await findManagedAdmin(uuid, superAdmin);
     await accessService.setGrants(admin, keys, superAdmin, client);
     return accessService.getGrants(admin);
   },
 
   changeUserStatus: async (uuid: string, { status }: ChangeUserStatusInput, superAdmin: AuthUser, client: ClientInfo) =>
-    userService.changeStatus(await findManagedUser(uuid), status, superAdmin.id, client),
+    userService.changeStatus(await findManagedUser(uuid, superAdmin), status, superAdmin.id, client),
 
-  getUserSessions: async (uuid: string) => sessionService.list((await findManagedUser(uuid)).id),
+  getUserSessions: async (uuid: string, superAdmin: AuthUser) =>
+    sessionService.list((await findManagedUser(uuid, superAdmin)).id),
 
   revokeUserSessions: async (uuid: string, superAdmin: AuthUser, client: ClientInfo) =>
-    sessionService.revokeAll((await findManagedUser(uuid)).id, superAdmin, client),
+    sessionService.revokeAll((await findManagedUser(uuid, superAdmin)).id, superAdmin, client),
 
   revokeUserSession: async (uuid: string, sessionUuid: string, superAdmin: AuthUser, client: ClientInfo) =>
     sessionService.revokeOne(
-      (await findManagedUser(uuid)).id,
+      (await findManagedUser(uuid, superAdmin)).id,
       sessionUuid,
       SESSION_REVOKE_REASONS.revokedByAdmin,
       superAdmin,
@@ -175,15 +198,16 @@ export const superAdminService = {
     ),
 
   unlockUser: async (uuid: string, superAdmin: AuthUser, client: ClientInfo) =>
-    userSecurityService.unlock((await findManagedUser(uuid)).id, superAdmin.id, client),
+    userSecurityService.unlock((await findManagedUser(uuid, superAdmin)).id, superAdmin.id, client),
 
-  getUserMfa: async (uuid: string) => mfaService.getStatus(await findManagedUser(uuid)),
+  getUserMfa: async (uuid: string, superAdmin: AuthUser) =>
+    mfaService.getStatus(await findManagedUser(uuid, superAdmin)),
 
   resetUserMfa: async (uuid: string, superAdmin: AuthUser, client: ClientInfo) =>
-    mfaService.reset((await findManagedUser(uuid)).id, superAdmin.id, client),
+    mfaService.reset((await findManagedUser(uuid, superAdmin)).id, superAdmin.id, client),
 
   deleteUser: async (uuid: string, superAdmin: AuthUser, client: ClientInfo) =>
-    userService.changeStatus(await findManagedUser(uuid), UserStatus.deleted, superAdmin.id, client),
+    userService.changeStatus(await findManagedUser(uuid, superAdmin), UserStatus.deleted, superAdmin.id, client),
 
   // Keeps this device logged in and logs out the others.
   updateAccount: async (input: UpdateAccountInput, superAdmin: AuthUser, client: ClientInfo) => {

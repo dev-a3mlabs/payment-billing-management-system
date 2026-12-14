@@ -252,6 +252,7 @@ const startSession = async (
       firstName: user.firstName,
       lastName: user.lastName,
       role: user.role,
+      isMain: user.isMain,
       countryCode: user.countryCode,
       mobileNumber: user.mobileNumber,
       status: user.status,

@@ -31,6 +31,8 @@ model User {
   role               Role
   status             UserStatus @default(active)
   mustChangePassword Boolean    @default(true) @map("must_change_password")
+  // Only the one main super admin; it manages every other super admin.
+  isMain             Boolean    @default(false) @map("is_main")
 
   firstName    String? @map("first_name")
   lastName     String? @map("last_name")

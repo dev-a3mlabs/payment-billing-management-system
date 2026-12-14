@@ -143,6 +143,14 @@ export const userService = {
           await applyStatus(agent, status, actorId, client, tx);
         }
       }
+
+      // Disabling or deleting a super admin disables their admins and agents. Turning the super admin
+      // back on doesn't turn them back on; each one is turned on again by hand.
+      if (status !== UserStatus.active && target.role === Role.super_admin) {
+        for (const user of await userRepository.findActiveTree(target.id, tx)) {
+          await applyStatus(user, UserStatus.inactive, actorId, client, tx);
+        }
+      }
     });
   },
 };

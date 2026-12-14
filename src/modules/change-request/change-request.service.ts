@@ -63,11 +63,19 @@ const currentValue = (account: Account, field: ChangeRequestField) => {
   return { username: account.username };
 };
 
-// Who is notified about a new or cancelled request: the user's admin, or the super admin.
-const reviewerIds = (account: Account, tx: TxClient) =>
-  account.role === Role.agent && account.parentId && account.parent?.status === UserStatus.active
-    ? Promise.resolve([account.parentId])
-    : userRepository.findIdsByRole(Role.super_admin, tx);
+// Who is notified about a new or cancelled request: an agent's active admin; otherwise the super admin who
+// owns the account; the main super admin when that one isn't active.
+const reviewerIds = async (account: Account, tx: TxClient) => {
+  if (account.role === Role.agent && account.parentId && account.parent?.status === UserStatus.active) {
+    return [account.parentId];
+  }
+
+  const [ownerId, ownerStatus] =
+    account.role === Role.agent
+      ? [account.parent?.parentId, account.parent?.parent?.status]
+      : [account.parentId, account.parent?.status];
+  return ownerId && ownerStatus === UserStatus.active ? [ownerId] : [await userRepository.findMainId(tx)];
+};
 
 
 const paginate = async (where: Prisma.ChangeRequestWhereInput, page: number, reviewer?: AuthUser) => {

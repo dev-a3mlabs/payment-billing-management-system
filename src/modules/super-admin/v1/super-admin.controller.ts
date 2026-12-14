@@ -13,6 +13,19 @@ export const superAdminController = {
     sendSuccess(res, { statusCode: 201, message: 'User created successfully', data: createdUser });
   },
 
+  createSuperAdmin: async (req: Request, res: Response) => {
+    const { user } = req as AuthRequest;
+    const data = await superAdminService.createSuperAdmin(req.body, user);
+
+    sendSuccess(res, { statusCode: 201, message: 'Super admin created successfully', data });
+  },
+
+  listSuperAdmins: async (_req: Request, res: Response) => {
+    const data = await superAdminService.listSuperAdmins();
+
+    sendSuccess(res, { message: 'Super admins retrieved successfully', data });
+  },
+
   checkUsername: async (req: Request, res: Response) => {
     const data = await superAdminService.checkUsername(req.query.username as string);
 
@@ -34,7 +47,7 @@ export const superAdminController = {
   const { uuid } = req.params as { uuid: string };
   const { page } = req.query as unknown as { page: number }; // already coerced by the validate middleware
 
-  const result = await superAdminService.listAdminAgents(uuid, page);
+  const result = await superAdminService.listAdminAgents(uuid, page, (req as AuthRequest).user);
 
   sendSuccess(res, { message: 'Agents retrieved successfully', data: result });
 },
@@ -44,7 +57,7 @@ export const superAdminController = {
   },
 
   getUserPermissions: async (req: Request, res: Response) => {
-    const data = await superAdminService.getUserPermissions(req.params.uuid as string);
+    const data = await superAdminService.getUserPermissions(req.params.uuid as string, (req as AuthRequest).user);
 
     sendSuccess(res, { message: 'User permissions retrieved successfully', data });
   },
@@ -62,7 +75,11 @@ export const superAdminController = {
   },
 
   resetUserPermission: async (req: Request, res: Response) => {
-    const data = await superAdminService.resetUserPermission(req.params.uuid as string, req.params.key as string);
+    const data = await superAdminService.resetUserPermission(
+      req.params.uuid as string,
+      req.params.key as string,
+      (req as AuthRequest).user,
+    );
 
     sendSuccess(res, { message: 'User permission reset successfully', data });
   },
@@ -80,7 +97,7 @@ export const superAdminController = {
   },
 
   getUserGrants: async (req: Request, res: Response) => {
-    const data = await superAdminService.getUserGrants(req.params.uuid as string);
+    const data = await superAdminService.getUserGrants(req.params.uuid as string, (req as AuthRequest).user);
 
     sendSuccess(res, { message: 'User grants retrieved successfully', data });
   },
@@ -100,7 +117,7 @@ export const superAdminController = {
   },
 
   getUserSessions: async (req: Request, res: Response) => {
-    const data = await superAdminService.getUserSessions(req.params.uuid as string);
+    const data = await superAdminService.getUserSessions(req.params.uuid as string, (req as AuthRequest).user);
 
     sendSuccess(res, { message: 'User sessions retrieved successfully', data });
   },
@@ -132,7 +149,7 @@ export const superAdminController = {
   },
 
   getUserMfa: async (req: Request, res: Response) => {
-    const data = await superAdminService.getUserMfa(req.params.uuid as string);
+    const data = await superAdminService.getUserMfa(req.params.uuid as string, (req as AuthRequest).user);
 
     sendSuccess(res, { message: 'User MFA status retrieved successfully', data });
   },

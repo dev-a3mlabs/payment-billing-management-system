@@ -1,19 +1,35 @@
+import type { Prisma } from '../../generated/prisma/client.js';
 import { Role } from '../../generated/prisma/enums.js';
 
-// Whose data a report may show: everyone the super admin manages, one admin's agents, or one user's own.
+// Whose data a user may see: the main super admin sees everyone else, a super admin their own admins and
+// those admins' agents, an admin their own agents, and anyone their own.
 export type ReportScope =
-  | { kind: 'managed' }
+  | { kind: 'all' }
+  | { kind: 'treeOf'; superAdminId: number }
   | { kind: 'agentsOf'; adminId: number }
   | { kind: 'self'; userId: number };
 
-const MANAGED_ROLES: Role[] = [Role.admin, Role.agent];
+const MANAGED_ROLES: Role[] = [Role.super_admin, Role.admin, Role.agent];
 
-export const scopeFor = (user: { id: number; role: Role }): ReportScope =>
-  user.role === Role.super_admin ? { kind: 'managed' } : { kind: 'agentsOf', adminId: user.id };
+export const scopeFor = (user: { id: number; role: Role; isMain: boolean }): Exclude<ReportScope, { kind: 'self' }> => {
+  if (user.role === Role.admin) return { kind: 'agentsOf', adminId: user.id };
+  return user.isMain ? { kind: 'all' } : { kind: 'treeOf', superAdminId: user.id };
+};
+
+// The users a scope covers. The main super admin is never in any scope.
+export const scopeUserWhere = (scope: Exclude<ReportScope, { kind: 'self' }>): Prisma.UserWhereInput => {
+  if (scope.kind === 'agentsOf') return { parentId: scope.adminId, role: Role.agent };
+  if (scope.kind === 'treeOf') {
+    return {
+      OR: [
+        { parentId: scope.superAdminId, role: Role.admin },
+        { role: Role.agent, parent: { is: { parentId: scope.superAdminId } } },
+      ],
+    };
+  }
+  return { role: { in: MANAGED_ROLES }, isMain: false };
+};
 
 // Filter for any table with a userId and a user relation, so every query is limited in the database itself.
-export const scopeWhere = (scope: ReportScope) => {
-  if (scope.kind === 'self') return { userId: scope.userId };
-  if (scope.kind === 'agentsOf') return { user: { is: { parentId: scope.adminId, role: Role.agent } } };
-  return { user: { is: { role: { in: MANAGED_ROLES } } } };
-};
+export const scopeWhere = (scope: ReportScope) =>
+  scope.kind === 'self' ? { userId: scope.userId } : { user: { is: scopeUserWhere(scope) } };

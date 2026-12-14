@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { Portal } from '../../../config/portals.js';
 import { authenticate } from '../../../middlewares/auth.middleware.js';
+import { requireMainSuperAdmin } from '../../../middlewares/require-main-super-admin.middleware.js';
 import { requireMfaSetup } from '../../../middlewares/require-mfa-setup.middleware.js';
 import { validate } from '../../../middlewares/validate.middleware.js';
 import { authRoutesFor } from '../../auth/v1/auth.index.js';
@@ -15,6 +16,7 @@ import { superAdminController } from './super-admin.controller.js';
 import {
   changeUserStatusSchema,
   checkUsernameSchema,
+  createSuperAdminSchema,
   createUserSchema,
   listAgentsQuerySchema,
   updateAccountSchema,
@@ -39,6 +41,13 @@ router.use(requireMfaSetup);
 router.get('/users/check-username', validate({ query: checkUsernameSchema }), superAdminController.checkUsername);
 router.post('/users', validate({ body: createUserSchema }), superAdminController.createUser);
 router.get('/temp-password', superAdminController.generateTempPassword);
+router.post(
+  '/super-admins',
+  requireMainSuperAdmin,
+  validate({ body: createSuperAdminSchema }),
+  superAdminController.createSuperAdmin,
+);
+router.get('/super-admins', requireMainSuperAdmin, superAdminController.listSuperAdmins);
 router.get('/admins', superAdminController.listAdmins);
 router.get('/:uuid/agents', validate({ params: userUuidParamsSchema, query: listAgentsQuerySchema }), superAdminController.listAdminAgents);
 router.get('/permissions', superAdminController.listPermissions);

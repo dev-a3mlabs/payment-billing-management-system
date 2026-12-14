@@ -13,6 +13,7 @@ export type AuthUser = {
   id: number;
   uuid: string;
   role: Role;
+  isMain: boolean;
   portal: Portal;
   sessionId: number;
   mustChangePassword: boolean;
@@ -67,6 +68,7 @@ export const authenticate = (portal: Portal) => async (req: Request, _res: Respo
     id: user.id, 
     uuid: user.uuid, 
     role: user.role, 
+    isMain: user.isMain,
     portal, 
     sessionId: session.id,
     mustChangePassword: user.mustChangePassword

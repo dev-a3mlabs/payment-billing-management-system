@@ -21,23 +21,39 @@ const seedSuperAdmin = async () => {
   }
   const seedEnv = parsed.data;
 
-  // There is only ever one super admin.
-  const superAdmin = await prisma.user.findFirst({ where: { role: Role.super_admin }, select: { username: true } });
-  if (superAdmin) {
-    logger.info(`Super admin already exists (${superAdmin.username}), skipping create`);
-  } else {
-    const user = await prisma.user.create({
+  // There is only ever one main super admin; before multiple super admins, the first one was it.
+  let main = await prisma.user.findFirst({
+    where: { role: Role.super_admin },
+    orderBy: [{ isMain: 'desc' }, { id: 'asc' }],
+    select: { id: true, username: true, isMain: true },
+  });
+  if (!main) {
+    main = await prisma.user.create({
       data: {
         username: seedEnv.SUPER_ADMIN_USERNAME,
         email: seedEnv.SUPER_ADMIN_EMAIL,
         passwordHash: await bcrypt.hash(seedEnv.SUPER_ADMIN_PASSWORD, 10),
         role: Role.super_admin,
+        isMain: true,
         firstName: seedEnv.SUPER_ADMIN_FIRST_NAME,
         mustChangePassword: false,
       },
+      select: { id: true, username: true, isMain: true },
     });
-    logger.info(`Super admin created (${user.username})`);
+    logger.info(`Main super admin created (${main.username})`);
+  } else if (!main.isMain) {
+    await prisma.user.update({ where: { id: main.id }, data: { isMain: true } });
+    logger.info(`${main.username} is now the main super admin`);
+  } else {
+    logger.info(`Main super admin already exists (${main.username}), skipping create`);
   }
+
+  // Admins created before multiple super admins belong to the main.
+  const { count } = await prisma.user.updateMany({
+    where: { role: Role.admin, parentId: null },
+    data: { parentId: main.id },
+  });
+  if (count > 0) logger.info(`${count} admins assigned to the main super admin`);
 
   // Code is the source of truth, so existing keys are updated to match it.
   for (const { key, module, kind, valueType, defaultValue, description } of ACCESS_KEY_DEFINITIONS) {

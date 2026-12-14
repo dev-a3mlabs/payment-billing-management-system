@@ -35,6 +35,8 @@ export const createUserSchema = z.discriminatedUnion(
   { error: `Role must be one of: ${Role.admin}, ${Role.agent}` },
 );
 
+export const createSuperAdminSchema = createUserBaseSchema;
+
 export const userUuidParamsSchema = z.object({
   uuid: z.uuid('User UUID must be a valid UUID'),
 });
@@ -68,7 +70,7 @@ export const changeUserStatusSchema = z.object({
 });
 
 
-// The super admin's own username, email and mobile; there is no one above to approve a request.
+// A super admin's own username, email and mobile; every super admin changes them directly.
 export const updateAccountSchema = z
   .strictObject({
     username: usernameSchema.optional(),
@@ -87,6 +89,7 @@ export const listAgentsQuerySchema = z.object({
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
+export type CreateSuperAdminInput = z.infer<typeof createSuperAdminSchema>;
 export type UpdateUserPermissionsInput = z.infer<typeof updateUserPermissionsSchema>;
 export type UpdateUserGrantsInput = z.infer<typeof updateUserGrantsSchema>;
 export type ChangeUserStatusInput = z.infer<typeof changeUserStatusSchema>;
