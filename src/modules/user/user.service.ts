@@ -12,6 +12,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import type { ClientInfo } from '../../utils/request.js';
 import { activityLogService } from '../activity-log/activity-log.service.js';
 import { authRepository } from '../auth/auth.repository.js';
+import { scopeFor, scopeUserWhere } from '../login-report/report-scope.js';
 import { securityAlertRepository } from '../security-alert/security-alert.repository.js';
 import { userRepository } from './user.repository.js';
 
@@ -63,7 +64,31 @@ const applyStatus = async (
   );
 };
 
+type Viewer = { id: number; role: Role; isMain: boolean };
+
+const findManagedByRole = async (uuid: string, role: Role, viewer: Viewer) => {
+  const user = await userRepository.findManaged(uuid, scopeUserWhere(scopeFor(viewer)));
+  return user?.role === role ? user : null;
+};
+
 export const userService = {
+  // An agent the admin or super admin manages; anyone else looks like an agent that doesn't exist.
+  findManagedAgent: async (uuid: string, viewer: Viewer) => {
+    const agent = await findManagedByRole(uuid, Role.agent, viewer);
+    if (!agent?.parentId) {
+      throw ApiError.notFound('Agent not found');
+    }
+    return { id: agent.id, adminId: agent.parentId };
+  },
+
+  findManagedAdmin: async (uuid: string, viewer: Viewer) => {
+    const admin = await findManagedByRole(uuid, Role.admin, viewer);
+    if (!admin) {
+      throw ApiError.notFound('Admin not found');
+    }
+    return { id: admin.id };
+  },
+
   create: async ({ password, ...data }: CreateUserData, tx: TxClient = prisma) => {
     if (await userRepository.isUsernameTaken(data.username, tx)) {
       throw ApiError.conflict('Username already taken', ERROR_CODES.USERNAME_TAKEN);

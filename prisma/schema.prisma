@@ -73,6 +73,13 @@ model User {
   pushSubscription      PushSubscription?
   telegramLink          TelegramLink?
 
+  paymentLimit                   AgentPaymentLimit?       @relation("AgentPaymentLimit")
+  paymentLimitAdjustments        PaymentLimitAdjustment[] @relation("PaymentLimitAdjustmentAgent")
+  paymentLimitAdjustmentsAsAdmin PaymentLimitAdjustment[] @relation("PaymentLimitAdjustmentAdmin")
+  paymentLimitAdjustmentsMade    PaymentLimitAdjustment[] @relation("PaymentLimitAdjustmentCreatedBy")
+  transactions                   Transaction[]            @relation("TransactionAgent")
+  transactionsAsAdmin            Transaction[]            @relation("TransactionAdmin")
+
   tempPasswordUsedAt DateTime? @map("temp_password_used_at")
   passwordChangedAt  DateTime? @map("password_changed_at")
   lastLoginAt        DateTime? @map("last_login_at")
@@ -438,4 +445,124 @@ model TelegramLink {
   createdAt       DateTime  @default(now()) @map("created_at")
 
   @@map("telegram_links")
+}
+
+enum PaymentLimitAdjustmentType {
+  add
+  reduce
+}
+
+enum PaymentMethod {
+  cash
+  upi
+  card
+  net_banking
+  wallet
+  cheque
+  bank_transfer
+}
+
+enum TransactionStatus {
+  pending
+  success
+  failed
+}
+
+// An agent's account. Only the DB triggers change the amounts, and CHECK constraints keep them valid
+// (see migration 20261214113653_add_payment_limits_and_transactions).
+model AgentPaymentLimit {
+  agentId         Int      @id @map("agent_id")
+  agent           User     @relation("AgentPaymentLimit", fields: [agentId], references: [id])
+  totalAmount     Decimal  @default(0) @map("total_amount") @db.Decimal(15, 2)
+  usedAmount      Decimal  @default(0) @map("used_amount") @db.Decimal(15, 2)
+  remainingAmount Decimal  @default(0) @map("remaining_amount") @db.Decimal(15, 2)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @default(now()) @map("updated_at")
+
+  @@map("agent_payment_limits")
+}
+
+// Every add and reduce of an agent's limit. Rows can't be changed or deleted (DB triggers).
+// remainingBefore, remainingAfter and totalAfter are filled in by the insert trigger.
+model PaymentLimitAdjustment {
+  id              BigInt                     @id @default(autoincrement())
+  uuid            String                     @unique @default(uuid()) @db.Char(36)
+  referenceNo     String                     @unique @map("reference_no") @db.VarChar(24)
+  idempotencyKey  String                     @map("idempotency_key") @db.VarChar(64)
+  agentId         Int                        @map("agent_id")
+  agent           User                       @relation("PaymentLimitAdjustmentAgent", fields: [agentId], references: [id])
+  adminId         Int                        @map("admin_id")
+  admin           User                       @relation("PaymentLimitAdjustmentAdmin", fields: [adminId], references: [id])
+  type            PaymentLimitAdjustmentType
+  amount          Decimal                    @db.Decimal(15, 2)
+  remainingBefore Decimal                    @default(0) @map("remaining_before") @db.Decimal(15, 2)
+  remainingAfter  Decimal                    @default(0) @map("remaining_after") @db.Decimal(15, 2)
+  totalAfter      Decimal                    @default(0) @map("total_after") @db.Decimal(15, 2)
+  note            String?                    @db.VarChar(255)
+  createdById     Int                        @map("created_by_id")
+  createdBy       User                       @relation("PaymentLimitAdjustmentCreatedBy", fields: [createdById], references: [id])
+  ipAddress       String?                    @map("ip_address") @db.VarChar(45)
+  createdAt       DateTime                   @default(now()) @map("created_at")
+
+  @@unique([agentId, idempotencyKey])
+  @@index([agentId, id])
+  @@index([adminId, id])
+  @@map("payment_limit_adjustments")
+}
+
+// Every payment an agent received. Rows can't be changed or deleted (DB triggers).
+// remainingBefore, remainingAfter, istHour and istDayOfWeek are filled in by the insert trigger.
+model Transaction {
+  id              BigInt            @id @default(autoincrement())
+  uuid            String            @unique @default(uuid()) @db.Char(36)
+  referenceNo     String            @unique @map("reference_no") @db.VarChar(24)
+  idempotencyKey  String            @map("idempotency_key") @db.VarChar(64)
+  agentId         Int               @map("agent_id")
+  agent           User              @relation("TransactionAgent", fields: [agentId], references: [id])
+  adminId         Int               @map("admin_id")
+  admin           User              @relation("TransactionAdmin", fields: [adminId], references: [id])
+  amount          Decimal           @db.Decimal(15, 2)
+  currency        String            @default("INR") @db.Char(3)
+  paymentMethod   PaymentMethod     @map("payment_method")
+  status          TransactionStatus @default(success)
+  remainingBefore Decimal           @default(0) @map("remaining_before") @db.Decimal(15, 2)
+  remainingAfter  Decimal           @default(0) @map("remaining_after") @db.Decimal(15, 2)
+  externalRef     String?           @map("external_ref") @db.VarChar(64)
+  payerName       String?           @map("payer_name") @db.VarChar(100)
+  payerMobile     String?           @map("payer_mobile") @db.VarChar(15)
+  note            String?           @db.VarChar(255)
+  failureReason   String?           @map("failure_reason") @db.VarChar(100)
+  ipAddress       String?           @map("ip_address") @db.VarChar(45)
+  userAgent       String?           @map("user_agent") @db.VarChar(512)
+  // 0-23 and 0 (Sunday)-6 in IST, for the peak-hour and weekday filters.
+  istHour         Int               @default(0) @map("ist_hour") @db.TinyInt
+  istDayOfWeek    Int               @default(0) @map("ist_day_of_week") @db.TinyInt
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @default(now()) @map("updated_at")
+
+  @@unique([agentId, idempotencyKey])
+  @@index([agentId, id])
+  @@index([adminId, id])
+  @@map("transactions")
+}
+
+// Payments added up per agent, IST hour, method and status, so charts never scan `transactions`.
+// Only the transactions insert trigger writes it; transactions are never changed, so it's always exact.
+model TransactionHourlyStat {
+  agentId          Int               @map("agent_id")
+  adminId          Int               @map("admin_id")
+  // The start of the IST hour, stored in UTC like every other time.
+  hourStart        DateTime          @map("hour_start")
+  istDate          DateTime          @map("ist_date") @db.Date
+  istHour          Int               @map("ist_hour") @db.TinyInt
+  istDayOfWeek     Int               @map("ist_day_of_week") @db.TinyInt
+  paymentMethod    PaymentMethod     @map("payment_method")
+  status           TransactionStatus
+  transactionCount Int               @map("transaction_count")
+  totalAmount      Decimal           @map("total_amount") @db.Decimal(18, 2)
+
+  @@id([agentId, hourStart, paymentMethod, status])
+  @@index([adminId, hourStart])
+  @@index([hourStart])
+  @@map("transaction_hourly_stats")
 }

@@ -40,6 +40,10 @@ export class ApiError extends Error {
     return new ApiError(409, message, code);
   }
 
+  static unprocessable(message: string, code: ErrorCode) {
+    return new ApiError(422, message, code);
+  }
+
   static tooManyRequests(message = 'Too many requests', code: ErrorCode = ERROR_CODES.TOO_MANY_REQUESTS) {
     return new ApiError(429, message, code);
   }

@@ -16,6 +16,10 @@ export const scopeFor = (user: { id: number; role: Role; isMain: boolean }): Exc
   return user.isMain ? { kind: 'all' } : { kind: 'treeOf', superAdminId: user.id };
 };
 
+// Like scopeFor, but an agent sees only their own data.
+export const viewerScope = (user: { id: number; role: Role; isMain: boolean }): ReportScope =>
+  user.role === Role.agent ? { kind: 'self', userId: user.id } : scopeFor(user);
+
 // The users a scope covers. The main super admin is never in any scope.
 export const scopeUserWhere = (scope: Exclude<ReportScope, { kind: 'self' }>): Prisma.UserWhereInput => {
   if (scope.kind === 'agentsOf') return { parentId: scope.adminId, role: Role.agent };

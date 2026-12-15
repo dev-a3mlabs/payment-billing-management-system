@@ -6,7 +6,10 @@ import { requirePasswordChanged } from '../../../middlewares/require-password-ch
 import { authRoutesFor } from '../../auth/v1/auth.index.js';
 import { ownChangeRequestRoutes } from '../../change-request/v1/change-request.index.js';
 import notificationRoutes from '../../notification/v1/notification.index.js';
+import { ownPaymentLimitRoutes } from '../../payment-limit/v1/payment-limit.index.js';
 import { profileRoutesFor } from '../../profile/v1/profile.index.js';
+import { ownAnalyticsRoutes } from '../../analytics/v1/analytics.index.js';
+import { ownTransactionRoutes } from '../../transaction/v1/transaction.index.js';
 
 const router = Router();
 
@@ -24,5 +27,8 @@ router.use(requireMfaSetup);
 
 router.use('/profile/change-requests', ownChangeRequestRoutes);
 router.use('/notifications', notificationRoutes);
+router.use('/payment-limit', ownPaymentLimitRoutes);
+router.use('/transactions', ownTransactionRoutes);
+router.use('/analytics', ownAnalyticsRoutes);
 
 export default router;

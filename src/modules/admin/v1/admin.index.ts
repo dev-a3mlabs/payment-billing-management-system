@@ -2,12 +2,15 @@ import { Router } from 'express';
 import { Portal } from '../../../config/portals.js';
 import { authenticate } from '../../../middlewares/auth.middleware.js';
 import { validate } from '../../../middlewares/validate.middleware.js';
+import { managedAnalyticsRoutes } from '../../analytics/v1/analytics.index.js';
 import { authRoutesFor } from '../../auth/v1/auth.index.js';
 import { ownChangeRequestRoutes, reviewChangeRequestRoutes } from '../../change-request/v1/change-request.index.js';
 import notificationRoutes from '../../notification/v1/notification.index.js';
 import { loginReportController } from '../../login-report/v1/login-report.controller.js';
 import { loginReportQuerySchema } from '../../login-report/v1/login-report.schema.js';
+import { agentPaymentLimitRoutes } from '../../payment-limit/v1/payment-limit.index.js';
 import { profileRoutesFor } from '../../profile/v1/profile.index.js';
+import { managedTransactionRoutes } from '../../transaction/v1/transaction.index.js';
 import { securityAlertController } from '../../security-alert/v1/security-alert.controller.js';
 import { securityAlertParamsSchema, securityAlertQuerySchema } from '../../security-alert/v1/security-alert.schema.js';
 import { adminController } from './admin.controller.js';
@@ -71,6 +74,9 @@ router.patch(
 router.use('/profile/change-requests', ownChangeRequestRoutes);
 router.use('/change-requests', reviewChangeRequestRoutes);
 router.use('/notifications', notificationRoutes);
+router.use('/agents', agentPaymentLimitRoutes);
+router.use('/transactions', managedTransactionRoutes);
+router.use('/analytics', managedAnalyticsRoutes);
 router.get('/agents/:uuid/mfa', validate({ params: agentUuidParamsSchema }), adminController.getAgentMfa);
 router.delete('/agents/:uuid/mfa', validate({ params: agentUuidParamsSchema }), adminController.resetAgentMfa);
 
