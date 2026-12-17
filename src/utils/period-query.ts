@@ -18,13 +18,22 @@ export const periodShape = {
   to: dateTimeSchema('To').optional(),
 };
 
-export type PeriodInput = { range?: DateRange; date?: string; from?: string; to?: string };
+// Lists can also show every payment; charts always need a bounded period.
+export const ALL_TIME = 'all_time';
+const LIST_RANGES = [...DATE_RANGES, ALL_TIME] as const;
+export const listPeriodShape = {
+  ...periodShape,
+  range: z.enum(LIST_RANGES, `Range must be one of: ${LIST_RANGES.join(', ')}`).optional(),
+};
+
+export type PeriodInput = { range?: DateRange | typeof ALL_TIME; date?: string; from?: string; to?: string };
 
 export const singlePeriod = ({ range, date, from, to }: PeriodInput) => [range, date, from ?? to].filter(Boolean).length <= 1;
 export const SINGLE_PERIOD_ERROR = { message: 'Use only one of: range, date, or from/to', path: ['range'] };
 
 // A plain date in from/to means the whole IST day: from its start, to the end of the to day.
 const resolvePeriod = ({ range, date, from, to }: PeriodInput, defaultRange?: DateRange): Partial<Period> => {
+  if (range === ALL_TIME) return {};
   if (range) return resolveDateRange(range);
   if (date) return { from: istDayStart(date), to: istDayStart(addDays(date, 1)) };
   if (from || to) {

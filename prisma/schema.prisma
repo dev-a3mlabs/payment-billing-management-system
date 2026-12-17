@@ -543,6 +543,10 @@ model Transaction {
   @@unique([agentId, idempotencyKey])
   @@index([agentId, id])
   @@index([adminId, id])
+  // Sorted by time; the filter columns after id let MySQL count any filter mix from the index alone.
+  @@index([agentId, createdAt, id, status, paymentMethod, amount, istHour, istDayOfWeek])
+  @@index([adminId, createdAt, id, status, paymentMethod, amount, istHour, istDayOfWeek])
+  @@index([createdAt, id, status, paymentMethod, amount, istHour, istDayOfWeek])
   @@map("transactions")
 }
 

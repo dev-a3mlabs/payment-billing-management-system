@@ -12,6 +12,7 @@ export const ACTIVITY_ACTIONS = {
   sessionRevokeAll: 'auth.session.revoke_all',
   tokenReuseDetected: 'auth.token.reuse_detected',
   loginReportExport: 'report.login.export',
+  transactionExport: 'report.transaction.export',
   securityAlertResolve: 'security.alert.resolve',
   accountChange: 'user.account.change',
   changeRequestApprove: 'user.change_request.approve',

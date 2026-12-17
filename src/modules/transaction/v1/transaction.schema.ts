@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { PaymentMethod, TransactionStatus } from '../../../generated/prisma/enums.js';
-import { pageQuerySchema } from '../../../utils/cursor.js';
 import { amountSchema, idempotencyKeySchema } from '../../../utils/money.js';
-import { PERIOD_ORDER_ERROR, periodInOrder, periodShape, SINGLE_PERIOD_ERROR, singlePeriod, toPeriod } from '../../../utils/period-query.js';
+import { listPeriodShape, PERIOD_ORDER_ERROR, periodInOrder, SINGLE_PERIOD_ERROR, singlePeriod, toPeriod } from '../../../utils/period-query.js';
 import { noteSchema } from '../../payment-limit/v1/payment-limit.schema.js';
 
 const PAYMENT_METHODS = Object.values(PaymentMethod);
@@ -34,7 +33,7 @@ const hourSchema = (label: string) =>
 export const paymentMethodsSchema = listOf(PAYMENT_METHODS, 'Payment method').optional();
 
 const filterShape = {
-  ...pageQuerySchema.shape,
+  page: z.coerce.number('Page must be a number').int().min(1, 'Page must be 1 or more').default(1),
   status: listOf(STATUSES, 'Status').optional(),
   paymentMethod: paymentMethodsSchema,
   minAmount: amountSchema.optional(),
@@ -52,22 +51,22 @@ const amountRangeIsValid = ({ minAmount, maxAmount }: { minAmount?: string; maxA
 const AMOUNT_RANGE_ERROR = { message: 'Min amount must not be more than max amount', path: ['minAmount'] };
 
 export const ownTransactionQuerySchema = z
-  .object({ ...periodShape, ...filterShape })
+  .object({ ...listPeriodShape, ...filterShape })
   .refine(singlePeriod, SINGLE_PERIOD_ERROR)
   .refine(amountRangeIsValid, AMOUNT_RANGE_ERROR)
-  .transform(toPeriod())
+  .transform(toPeriod('last_30_days'))
   .refine(periodInOrder, PERIOD_ORDER_ERROR);
 
 export const transactionQuerySchema = z
   .object({
-    ...periodShape,
+    ...listPeriodShape,
     ...filterShape,
     agentUuid: z.uuid('Agent UUID must be a valid UUID').optional(),
     adminUuid: z.uuid('Admin UUID must be a valid UUID').optional(),
   })
   .refine(singlePeriod, SINGLE_PERIOD_ERROR)
   .refine(amountRangeIsValid, AMOUNT_RANGE_ERROR)
-  .transform(toPeriod())
+  .transform(toPeriod('last_30_days'))
   .refine(periodInOrder, PERIOD_ORDER_ERROR);
 
 export const createTransactionSchema = z.object({

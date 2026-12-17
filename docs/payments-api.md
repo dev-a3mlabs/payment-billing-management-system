@@ -45,9 +45,8 @@ Each agent has three amounts:
 - After a success, create a **new** key for the next action.
 
 **Lists**
-- Newest first. `limit` is 1–100 (default 20).
-- The response has `nextCursor`. To load more, send it back as `?cursor=...`. `nextCursor: null` means there are no more rows.
-- There's no total count or page numbers, so lists stay fast with millions of rows. Use "Load more" or infinite scroll.
+- **Transactions** (4.4, 5.4) use page numbers: `?page=1`, 10 per page, with a `pagination` object (see 4.4).
+- **Limit history** (4.2, 5.2) uses "Load more": newest first, `limit` 1–100 (default 20), and the response has `nextCursor`. Send it back as `?cursor=...`. `nextCursor: null` means there are no more rows.
 
 **Times**
 - Times are UTC ISO strings (`2026-12-14T05:12:31.152Z`). Show them in IST.
@@ -71,6 +70,8 @@ Each agent has three amounts:
 | 7 | `POST /api/v1/{portal}/agents/:uuid/payment-limit/adjustments` | Admin, super admin |
 | 8 | `GET /api/v1/{portal}/transactions` | Admin, super admin |
 | 9 | `POST /api/v1/public/transactions` | Anyone, no login (test only, see 4.5) |
+| 10 | `GET /api/v1/agent/transactions/export` | Agent (see 4.6) |
+| 11 | `GET /api/v1/{portal}/transactions/export` | Admin, super admin (see 4.6) |
 
 Charts and reports are in [analytics-api.md](analytics-api.md).
 
@@ -224,7 +225,7 @@ Update the three amount cards from `data.balance`.
 
 ### 4.4 My transactions
 
-`GET /api/v1/agent/transactions?limit=20&cursor=&...filters`
+`GET /api/v1/agent/transactions?page=1&...filters`
 
 Every filter is optional, and filters combine (AND). All dates and hours are **IST**.
 
@@ -232,15 +233,16 @@ Every filter is optional, and filters combine (AND). All dates and hours are **I
 
 | Query | Rules | Example |
 |---|---|---|
-| `limit` | 1–100, default 20 | `50` |
-| `cursor` | `nextCursor` from the previous page | `NQ` |
-| `sort` | `newest` (default) or `oldest` | `oldest` |
+| `page` | 1 or more, default 1. Always **10** transactions per page. | `3` |
+| `sort` | `newest` (default) or `oldest`, by payment time | `oldest` |
 
-**Date**: use only **one** of `range`, `date`, or `from`/`to`. With none, every date is included.
+When any filter changes, go back to `page=1`.
+
+**Date**: use only **one** of `range`, `date`, or `from`/`to`. With none, the **last 30 days** are shown. To see every payment, from the first to the latest, send `range=all_time`.
 
 | Query | Rules | Example |
 |---|---|---|
-| `range` | `today`, `yesterday`, `last_7_days`, `last_30_days`, `this_month`, `last_month` | `last_7_days` |
+| `range` | `today`, `yesterday`, `last_7_days`, `last_30_days`, `this_month`, `last_month`, `all_time` | `all_time` |
 | `date` | One whole IST day | `2026-12-14` |
 | `from`, `to` | A date (whole day, `to` included) or a date-time. Either one alone is fine. | `2026-12-01`, `2026-12-14` or `2026-12-01T09:00:00+05:30` |
 
@@ -273,6 +275,7 @@ curl --location 'http://localhost:5000/api/v1/agent/transactions?range=last_7_da
 | `Use only one of: range, date, or from/to` | More than one date filter was sent |
 | `From must be before to` | `from` is after `to` |
 | `Min amount must not be more than max amount` | `minAmount` is greater than `maxAmount` |
+| `Page must be 1 or more` | `page` is 0 or negative |
 
 **200 OK**
 ```json
@@ -295,10 +298,17 @@ curl --location 'http://localhost:5000/api/v1/agent/transactions?range=last_7_da
         "remainingAfter": "9000.00"
       }
     ],
-    "nextCursor": "NQ"
+    "pagination": {
+      "page": 1,
+      "pageSize": 10,
+      "totalItems": 1427,
+      "totalPages": 143
+    }
   }
 }
 ```
+
+A `page` after the last one returns `items: []` with the same `pagination`. Show "Page 1 of 143 · 1,427 transactions" with Previous/Next buttons or numbered pages.
 
 ### 4.5 Test payment API (no login, test only)
 
@@ -338,6 +348,57 @@ curl --location 'http://localhost:5000/api/v1/public/transactions' \
 | 422 | `PAYMENT_LIMIT_EXCEEDED` | `Payment limit reached` |
 | 409 | `CONFLICT` | `This idempotency key was already used for a different request` |
 | 400 | `VALIDATION_ERROR` | `Validation failed` |
+
+### 4.6 Download transactions (CSV)
+
+```
+GET /api/v1/agent/transactions/export?...filters
+GET /api/v1/admin/transactions/export?...filters
+GET /api/v1/super-admin/transactions/export?...filters
+```
+
+Downloads **every** transaction matching the filters as a `.csv` file, which opens in Excel. Send the **same filters the screen is showing** (4.4, and 5.4 for `agentUuid` / `adminUuid`). `page` is ignored. With no date filter it's the last 30 days; `range=all_time` gives everything.
+
+Each portal gets only what its list shows. The columns:
+
+| Column | Agent | Admin | Super admin |
+|---|---|---|---|
+| Reference No, Date & Time (IST), Amount, Payment Method, Status, Remaining Before, Remaining After, Note | ✓ | ✓ | ✓ |
+| Agent (username) | | ✓ | ✓ |
+| Admin (username) | | | ✓ |
+
+The file is named `transactions-2026-12-17.csv`. Amounts are plain numbers (`4407.37`) and times are IST (`2026-12-16 23:59:45`), so Excel can sum, sort and filter them. The rows are in the same order as the list (`sort`).
+
+The response is the file itself (`Content-Type: text/csv`), not JSON. Because the API needs the login token, a plain `<a href>` won't work. Use `fetch` and save the result:
+
+```js
+async function downloadTransactions(portal, filters) {
+  const query = new URLSearchParams(filters); // the screen's current filters, without page
+  const res = await fetch(`/api/v1/${portal}/transactions/export?${query}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) {
+    const { message } = await res.json();      // errors are JSON, as usual
+    throw new Error(message);
+  }
+  const name = res.headers.get('Content-Disposition')?.match(/filename="(.+)"/)?.[1] ?? 'transactions.csv';
+  const url = URL.createObjectURL(await res.blob());
+  const link = Object.assign(document.createElement('a'), { href: url, download: name });
+  link.click();
+  URL.revokeObjectURL(url);
+}
+```
+
+Show "Preparing file…" and disable the button until it finishes. Rough times: last 30 days (~45,000 rows, 6 MB) about 1 second; 5 lakh rows (58 MB) about 8 seconds, plus download time.
+
+| Status | `error.code` | `message` | Show |
+|---|---|---|---|
+| 429 | `TOO_MANY_REQUESTS` | `An export is already running; try again in a minute` | The message. One download per user at a time, and only a few on the server. |
+| 422 | `EXPORT_TOO_LARGE` | `Too many transactions to export; choose a shorter period` | The message. The limit is 10 lakh rows (Excel opens at most 10,48,576). |
+| 404 | `NOT_FOUND` | `Agent not found` / `Admin not found` | Same as 5.4 |
+| 400 | `VALIDATION_ERROR` | `Validation failed` | Field errors, same as 4.4 |
+
+Every download is saved in the activity log as `report.transaction.export`, with the filters and the number of rows.
 
 ---
 
@@ -424,7 +485,7 @@ curl --location 'http://localhost:5000/api/v1/admin/agents/b35f010e-d406-4e48-bb
 
 ### 5.4 Transactions of my agents
 
-`GET /api/v1/{portal}/transactions?limit=20&cursor=&...filters`
+`GET /api/v1/{portal}/transactions?page=1&...filters`
 
 The filters are the same as 4.4, plus two more:
 
@@ -434,7 +495,7 @@ The filters are the same as 4.4, plus two more:
 | `adminUuid` | Agents of one admin only (super admins) |
 
 ```bash
-curl --location 'http://localhost:5000/api/v1/super-admin/transactions?limit=50&date=2026-12-14&status=failed' \
+curl --location 'http://localhost:5000/api/v1/super-admin/transactions?page=1&date=2026-12-14&status=failed' \
 --header 'Authorization: Bearer <ACCESS_TOKEN>'
 ```
 
@@ -465,7 +526,8 @@ Button "Receive payment" → form:
 Tab "Transactions" (API 4): Date (IST) | Reference | Amount | Method | Status | Remaining before → after
    Filters: quick range chips (Today, Yesterday, 7 days, 30 days, This month, Last month) or a date picker,
    status, method, amount range, hour range, days of week, reference search, sort.
-   "Load more" with nextCursor. Reset the cursor whenever a filter changes.
+   Pages of 10 with Previous/Next (data.pagination). Go back to page 1 whenever a filter changes.
+   Button "Download CSV" → API 10 with the same filters (4.6).
 
 Tab "Limit history" (API 2): Date (IST) | Reference | Added/Reduced | Amount | By | Remaining before → after | New total | Note
    "By": createdBy.username + " (Admin)"; or "Super admin" when createdBy.role = super_admin
@@ -486,7 +548,8 @@ Transactions of this agent: API 5.4 with agentUuid
 ### 6.3 Admin and super admin: Transactions page
 ```
 API 5.4: Date (IST) | Reference | Agent | Amount | Method | Status | Remaining after
-Filters: the same as 6.1, plus agent and (super admins) admin dropdowns. "Load more" with nextCursor.
+Filters: the same as 6.1, plus agent and (super admins) admin dropdowns. Pages of 10, like 6.1.
+Button "Download CSV" → API 11 with the same filters (4.6).
 ```
 
 ---

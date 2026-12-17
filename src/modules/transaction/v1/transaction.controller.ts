@@ -1,5 +1,8 @@
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { Request, Response } from 'express';
 import type { AuthRequest } from '../../../middlewares/auth.middleware.js';
+import { istDateOf } from '../../../utils/ist-date.js';
 import { getClientInfo } from '../../../utils/request.js';
 import { sendSuccess } from '../../../utils/response.js';
 import { transactionService } from '../transaction.service.js';
@@ -31,5 +34,17 @@ export const transactionController = {
     const data = await transactionService.list(req.query as unknown as TransactionQuery, user);
 
     sendSuccess(res, { message: 'Transactions retrieved successfully', data });
+  },
+
+  // Every portal: the list's filters, streamed as CSV.
+  exportCsv: async (req: Request, res: Response) => {
+    const { user } = req as AuthRequest;
+    await transactionService.withExportSlot(user.id, async () => {
+      const lines = await transactionService.exportCsv(req.query as unknown as TransactionQuery, user, getClientInfo(req));
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="transactions-${istDateOf(new Date())}.csv"`);
+      await pipeline(Readable.from(lines), res);
+    });
   },
 };

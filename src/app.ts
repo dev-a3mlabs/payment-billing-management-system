@@ -18,6 +18,8 @@ app.use(
     origin: '*',
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Authorization", "Content-Type", "Accept", "Last-Event-ID", "ngrok-skip-browser-warning"],
+    // Lets the browser read the file name of CSV downloads.
+    exposedHeaders: ["Content-Disposition"],
   }),
 );
 app.use(express.json());

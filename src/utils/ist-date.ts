@@ -10,6 +10,10 @@ export const istDayStart = (date: string) => new Date(Date.parse(`${date}T00:00:
 // The IST calendar date ("2026-12-14") of a moment.
 export const istDateOf = (moment: Date) => new Date(moment.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
 
+// The IST date and time ("2026-12-14 18:05:09") of a moment.
+export const istDateTimeOf = (moment: Date) =>
+  new Date(moment.getTime() + IST_OFFSET_MS).toISOString().slice(0, 19).replace('T', ' ');
+
 export const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 

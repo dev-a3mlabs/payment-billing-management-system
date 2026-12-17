@@ -2,6 +2,7 @@ import { ACTIVITY_ACTIONS } from '../../config/activity-actions.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { ActivityStatus, LoginStatus } from '../../generated/prisma/enums.js';
 import type { AuthUser } from '../../middlewares/auth.middleware.js';
+import { csvCell } from '../../utils/csv.js';
 import { decimalToNumber } from '../../utils/decimal.js';
 import type { ClientInfo } from '../../utils/request.js';
 import { activityLogService } from '../activity-log/activity-log.service.js';
@@ -82,14 +83,6 @@ const CSV_COLUMNS = [
   'Still logged in',
   'User agent',
 ];
-
-// Quotes every cell, and stops spreadsheet apps from running text that starts like a formula.
-const csvCell = (value: string | number | boolean | Date | null | undefined) => {
-  if (value === null || value === undefined) return '""';
-  const text = value instanceof Date ? value.toISOString() : String(value);
-  const safe = typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${text}` : text;
-  return `"${safe.replace(/"/g, '""')}"`;
-};
 
 const toCsvLine = (row: ReturnType<typeof toRow>) =>
   [
